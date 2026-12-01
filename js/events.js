@@ -1,6 +1,7 @@
 /* Events page: builds the event list from data/events.json (the same file the calendar uses and the
-   admin page edits). Upcoming events come first (soonest first), then past events (newest first),
-   then the permanent items already written in events.html. Everything is inserted as text, never HTML. */
+   admin page edits). Events are listed newest first: the furthest-out upcoming event is at the top and
+   older events follow in date order. The permanent items already written in events.html always stay at
+   the bottom, unchanged. Everything is inserted as text, never HTML. */
 (async () => {
   const list = document.getElementById("events-list");
   if (!list) return;
@@ -31,17 +32,14 @@
     const [y, m] = ev.month.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-CA", { year: "numeric", month: "long" });
   }
 
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  /* Newest first. A month-only event (date to be announced) sorts as the end of its month. */
   const key = (e) => e.date || e.month + "-99";
-  const shown = events.filter((e) => e && e.title && (e.date || e.month) && !e.hideOnEventsPage);
-  const isUpcoming = (e) => key(e) >= today || (!e.date && e.month >= today.slice(0, 7));
-  const upcoming = shown.filter(isUpcoming).sort((a, b) => key(a).localeCompare(key(b)));
-  const past = shown.filter((e) => !isUpcoming(e)).sort((a, b) => key(b).localeCompare(key(a)));
+  const shown = events
+    .filter((e) => e && e.title && (e.date || e.month) && !e.hideOnEventsPage)
+    .sort((a, b) => key(b).localeCompare(key(a)));
 
   const frag = document.createDocumentFragment();
-  [...upcoming, ...past].forEach((ev) => {
+  shown.forEach((ev) => {
     const li = document.createElement("li");
     const left = document.createElement("div");
     left.append(el("p", "when", whenText(ev)), el("h3", "", ev.title));
