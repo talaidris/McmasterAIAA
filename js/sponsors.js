@@ -20,11 +20,11 @@ const STYLES = `
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  gap: clamp(1.8rem, 4vw, 2.8rem);
-  max-width: 30rem;
+  gap: clamp(2rem, 4vw, 3.2rem);
+  max-width: 44rem;
 }
 /* 6 or more sponsors in a group: two side by side */
-.sl-grid.is-two { max-width: 56rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sl-grid.is-two { max-width: 68rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .sl-grid > li { display: flex; justify-content: center; width: 100%; }
 
 .sl-card {
@@ -41,7 +41,7 @@ const STYLES = `
 .sl-card.has-logo { transition: transform 0.3s ease, opacity 0.3s ease; }
 a.sl-card.has-logo:hover { transform: translateY(-3px); opacity: 0.88; }
 a.sl-card:focus-visible { outline: 3px solid #2f6fa3; outline-offset: 4px; border-radius: 0.5rem; }
-.sl-logo { display: block; max-width: 100%; max-height: 8rem; width: auto; height: auto; object-fit: contain; }
+.sl-logo { display: block; max-width: 100%; max-height: clamp(7rem, 15vw, 13rem); width: auto; height: auto; object-fit: contain; }
 
 /* A sponsor with no logo: the name in a bordered card */
 .sl-card:not(.has-logo) {
