@@ -15,41 +15,53 @@ const STYLES = `
 }
 .sl-grid {
   list-style: none;
-  margin: 0;
+  margin: 0 auto;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
-  gap: clamp(1rem, 2.5vw, 1.6rem);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: clamp(1.8rem, 4vw, 2.8rem);
+  max-width: 30rem;
 }
+/* 6 or more sponsors in a group: two side by side */
+.sl-grid.is-two { max-width: 56rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sl-grid > li { display: flex; justify-content: center; width: 100%; }
+
 .sl-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.9rem;
-  height: 100%;
-  min-height: 13rem;
+  max-width: 100%;
+  color: var(--navy, #0b2a5b);
+  text-align: center;
+  text-decoration: none;
+}
+/* A sponsor with a logo: just the logo, no border or box */
+.sl-card.has-logo { transition: transform 0.3s ease, opacity 0.3s ease; }
+a.sl-card.has-logo:hover { transform: translateY(-3px); opacity: 0.88; }
+a.sl-card:focus-visible { outline: 3px solid #2f6fa3; outline-offset: 4px; border-radius: 0.5rem; }
+.sl-logo { display: block; max-width: 100%; max-height: 8rem; width: auto; height: auto; object-fit: contain; }
+
+/* A sponsor with no logo: the name in a bordered card */
+.sl-card:not(.has-logo) {
+  width: 100%;
+  min-height: 7rem;
   padding: 1.4rem 1.2rem;
   background: #fff;
-  color: var(--navy, #0b2a5b);
   border: 1px solid rgba(11, 42, 91, 0.14);
   border-radius: 1rem;
   box-shadow: 0 1px 2px rgba(11, 42, 91, 0.06), 0 16px 36px -22px rgba(11, 42, 91, 0.35);
-  text-align: center;
-  text-decoration: none;
   transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
-a.sl-card:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgba(11, 42, 91, 0.06), 0 22px 40px -20px rgba(11, 42, 91, 0.45); }
-a.sl-card:focus-visible { outline: 3px solid #2f6fa3; outline-offset: 3px; }
-.sl-logo { display: block; max-width: 100%; max-height: 9rem; width: auto; height: auto; object-fit: contain; }
-.sl-name { font-size: 0.95rem; font-weight: 600; line-height: 1.3; }
+a.sl-card:not(.has-logo):hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgba(11, 42, 91, 0.06), 0 22px 40px -20px rgba(11, 42, 91, 0.45); }
 .sl-name.is-big {
   font-family: var(--display, "Big Shoulders Display", "Arial Narrow", Impact, sans-serif);
   font-weight: 800;
   font-size: 1.7rem;
   line-height: 1;
 }
-@media (prefers-reduced-motion: reduce) { .sl-card { transition: none; } a.sl-card:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .sl-card, .sl-card.has-logo { transition: none; } a.sl-card:hover { transform: none !important; } }
 `;
 
 (async () => {
@@ -81,7 +93,7 @@ a.sl-card:focus-visible { outline: 3px solid #2f6fa3; outline-offset: 3px; }
   tiers.forEach((tier) => {
     const wrap = el("div", "sl-tier");
     if (tier.name) wrap.appendChild(el("h3", "sl-tier-name", tier.name));
-    const grid = el("ul", "sl-grid");
+    const grid = el("ul", "sl-grid" + (tier.sponsors.length >= 6 ? " is-two" : ""));
 
     tier.sponsors.forEach((sp) => {
       const li = document.createElement("li");
@@ -92,10 +104,11 @@ a.sl-card:focus-visible { outline: 3px solid #2f6fa3; outline-offset: 3px; }
         card.setAttribute("aria-label", `${sp.name} (opens in a new tab)`);
       }
 
-      const showName = () => { card.textContent = ""; card.appendChild(el("span", "sl-name is-big", sp.name)); };
+      const showName = () => { card.classList.remove("has-logo"); card.textContent = ""; card.appendChild(el("span", "sl-name is-big", sp.name)); };
       const logo = safeLogo(sp.logo);
       if (logo) {
         const img = document.createElement("img");
+        card.classList.add("has-logo");
         img.className = "sl-logo"; img.src = logo; img.alt = sp.name; img.loading = "lazy";
         img.addEventListener("error", showName);          // missing file: fall back to the name
         card.appendChild(img);                                  // the logo carries the name, so no caption
