@@ -4,8 +4,9 @@
     {
       "sponsors": [
         {
-          "name": "Niagara Frontier Section AIAA",
-          "logo": "images/sponsors/nf-aiaa-logo.jpg"
+          "name": "AIAA Niagara Frontier Section",
+          "logo": "images/sponsors/nf-aiaa-logo.jpg",
+          "url": "https://nf-aiaa.org/"
         }
       ]
     }
