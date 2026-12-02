@@ -1,4 +1,13 @@
 {
-  "_howTo": "Edit this file to update the Sponsors page. Add each sponsor under a tier. \"logo\" is optional (drop the image into public/images/sponsors/ and use \"images/sponsors/name.png\"); without it the name is shown as text. \"url\" is optional and makes the card a link. Leave \"tiers\" empty to show the 'Your logo here' placeholders.",
-  "tiers": []
+  "_howTo": "Edit this file to update the Sponsors page. Add each sponsor under a tier. A tier can have a \"name\" (shown as a small heading, e.g. \"Gold\") or none. For each sponsor: \"name\" is required; \"logo\" is optional (put the image in images/sponsors/ and use \"images/sponsors/name.png\"); \"url\" is optional and makes the logo a link. Without a logo the name is shown as text. If \"tiers\" is empty, the Our Sponsors section is hidden.",
+  "tiers": [
+    {
+      "sponsors": [
+        {
+          "name": "Niagara Frontier Section AIAA",
+          "logo": "images/sponsors/nf-aiaa-logo.jpg"
+        }
+      ]
+    }
+  ]
 }

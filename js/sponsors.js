@@ -1,134 +1,111 @@
-/* Sponsorship form: validates the fields and sends them to Web3Forms,
-   which emails every submission to the address the access key was made with.
+/* Sponsors page: shows the sponsors listed in data/sponsors.json under "Our Sponsors".
+   Each sponsor is a card with its logo (the name shows as text if there is no logo, or the logo
+   file is missing). If a sponsor has a "url" the card links to it. With no sponsors the whole
+   section hides itself. Styles live in this file; every class starts with "sl-". */
+const STYLES = `
+.sl-tier { margin: 0 0 2.4rem; }
+.sl-tier:last-child { margin-bottom: 0; }
+.sl-tier-name {
+  margin: 0 0 1rem;
+  font-family: var(--display, "Big Shoulders Display", "Arial Narrow", Impact, sans-serif);
+  font-weight: 800;
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  line-height: 1;
+  color: var(--navy, #0b2a5b);
+}
+.sl-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(1rem, 2.5vw, 1.6rem);
+}
+.sl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  height: 100%;
+  min-height: 13rem;
+  padding: 1.4rem 1.2rem;
+  background: #fff;
+  color: var(--navy, #0b2a5b);
+  border: 1px solid rgba(11, 42, 91, 0.14);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(11, 42, 91, 0.06), 0 16px 36px -22px rgba(11, 42, 91, 0.35);
+  text-align: center;
+  text-decoration: none;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+a.sl-card:hover { transform: translateY(-3px); box-shadow: 0 1px 2px rgba(11, 42, 91, 0.06), 0 22px 40px -20px rgba(11, 42, 91, 0.45); }
+a.sl-card:focus-visible { outline: 3px solid #2f6fa3; outline-offset: 3px; }
+.sl-logo { display: block; max-width: 100%; max-height: 9rem; width: auto; height: auto; object-fit: contain; }
+.sl-name { font-size: 0.95rem; font-weight: 600; line-height: 1.3; }
+.sl-name.is-big {
+  font-family: var(--display, "Big Shoulders Display", "Arial Narrow", Impact, sans-serif);
+  font-weight: 800;
+  font-size: 1.7rem;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) { .sl-card { transition: none; } a.sl-card:hover { transform: none; } }
+`;
 
-   SETUP (2 minutes):
-   1. Go to web3forms.com and enter the shared outreach email (the one Danah, Tasha
-      and the outreach team can all open). They email you an access key.
-   2. Paste that key into ACCESS_KEY below.
-   3. In the Web3Forms dashboard, you can add the site's domain and turn on extra spam protection. */
+(async () => {
+  const host = document.getElementById("sponsor-tiers");
+  if (!host) return;
+  const section = host.closest("section");
+  const hide = () => { if (section) section.hidden = true; };
 
-const ACCESS_KEY = "739b223b-c948-4d2d-ade7-f96b377bc8a5";
-const ENDPOINT = "https://api.web3forms.com/submit";
+  let tiers = [];
+  try {
+    const r = await fetch("data/sponsors.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error(r.status);
+    tiers = (await r.json()).tiers || [];
+  } catch (_) { return hide(); }
 
-(() => {
-  const form = document.getElementById("sponsor-form");
-  if (!form) return;
+  tiers = tiers
+    .map((t) => ({ name: t && t.name, sponsors: ((t && t.sponsors) || []).filter((s) => s && s.name) }))
+    .filter((t) => t.sponsors.length);
+  if (!tiers.length) return hide();
 
-  const card = form.closest(".sp-form-card");
-  const status = document.getElementById("sp-status");
-  const submit = form.querySelector('button[type="submit"]');
+  const style = document.createElement("style");
+  style.textContent = STYLES;
+  document.head.appendChild(style);
 
-  const setError = (container, message) => {
-    container.classList.toggle("has-error", Boolean(message));
-    const slot = container.querySelector(".sp-error");
-    if (slot) slot.textContent = message || "";
-  };
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : null);
+  const safeLogo = (u) => (/^(images\/|https?:\/\/)/i.test(u || "") ? u : null);
 
-  const checkedValues = (name) =>
-    [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((i) => i.value);
+  tiers.forEach((tier) => {
+    const wrap = el("div", "sl-tier");
+    if (tier.name) wrap.appendChild(el("h3", "sl-tier-name", tier.name));
+    const grid = el("ul", "sl-grid");
 
-  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-  function validate() {
-    let firstBad = null;
-    const fail = (node, container, message) => {
-      setError(container, message);
-      if (!firstBad) firstBad = node;
-    };
-
-    // Required text fields
-    [
-      ["name", "Please enter your full name."],
-      ["company", "Please enter your company or organization."],
-      ["email", "Please enter your work email."],
-      ["message", "Please tell us how you would like to get involved."],
-    ].forEach(([id, message]) => {
-      const input = form.elements[id];
-      const wrap = input.closest(".sp-field");
-      const value = input.value.trim();
-      if (!value) return fail(input, wrap, message);
-      if (id === "email" && !EMAIL.test(value)) {
-        return fail(input, wrap, "That email address does not look right.");
+    tier.sponsors.forEach((sp) => {
+      const li = document.createElement("li");
+      const href = safeUrl(sp.url);
+      const card = el(href ? "a" : "div", "sl-card");
+      if (href) {
+        card.href = href; card.target = "_blank"; card.rel = "noopener noreferrer";
+        card.setAttribute("aria-label", `${sp.name} (opens in a new tab)`);
       }
-      setError(wrap, "");
+
+      const showName = () => { card.textContent = ""; card.appendChild(el("span", "sl-name is-big", sp.name)); };
+      const logo = safeLogo(sp.logo);
+      if (logo) {
+        const img = document.createElement("img");
+        img.className = "sl-logo"; img.src = logo; img.alt = sp.name; img.loading = "lazy";
+        img.addEventListener("error", showName);          // missing file: fall back to the name
+        card.appendChild(img);                                  // the logo carries the name, so no caption
+      } else showName();
+
+      li.appendChild(card); grid.appendChild(li);
     });
 
-    // Required checkbox group
-    const group = form.querySelector('[data-group="support_type"]');
-    if (!checkedValues("support_type").length) {
-      fail(group.querySelector("input"), group, "Please choose at least one type of support.");
-    } else {
-      setError(group, "");
-    }
-
-    if (firstBad) firstBad.focus();
-    return !firstBad;
-  }
-
-  // Clear an error as soon as the person fixes it.
-  form.addEventListener("input", (e) => {
-    const wrap = e.target.closest(".sp-field, .sp-group");
-    if (wrap && wrap.classList.contains("has-error")) setError(wrap, "");
+    wrap.appendChild(grid); host.appendChild(wrap);
   });
 
-  const say = (text, kind) => {
-    status.textContent = text;
-    status.className = "sp-status" + (kind ? " is-" + kind : "");
-  };
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    say("", "");
-
-    // Spam trap: bots fill every field, people never see this one.
-    if (form.elements.botcheck.checked) return;
-
-    if (!validate()) return;
-
-    if (ACCESS_KEY.startsWith("PASTE_")) {
-      say("The form is not connected yet. Please email mac_aiaa@mcmaster.ca instead.", "bad");
-      return;
-    }
-
-    const f = form.elements;
-    const payload = {
-      access_key: ACCESS_KEY,
-      subject: `New sponsorship inquiry from ${f.company.value.trim()}`,
-      from_name: "McMaster AIAA Website",
-      botcheck: "",
-      // "email" is what Web3Forms uses as the reply-to address, so Reply goes to the company.
-      email: f.email.value.trim(),
-      "Full name": f.name.value.trim(),
-      "Company / Organization": f.company.value.trim(),
-      "Job title": f.job_title.value.trim() || "Not provided",
-      "Type of support": checkedValues("support_type").join(", "),
-      "Sponsorship tier of interest": f.tier.value || "Not provided",
-      "What they would like to support": checkedValues("support_area").join(", ") || "Not provided",
-      "Message": f.message.value.trim(),
-    };
-
-    submit.disabled = true;
-    say("Sending…", "");
-
-    try {
-      const response = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || response.status);
-
-      card.classList.add("is-sent");
-      card.querySelector(".sp-thanks").focus();
-      form.reset();
-    } catch (error) {
-      say(
-        "Sorry, something went wrong and your message was not sent. Please try again, or email mac_aiaa@mcmaster.ca.",
-        "bad"
-      );
-    } finally {
-      submit.disabled = false;
-    }
-  });
+  if (window.ScrollTrigger) ScrollTrigger.refresh();
 })();

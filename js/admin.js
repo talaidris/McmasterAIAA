@@ -16,7 +16,7 @@
   const isUrl = (u) => /^https?:\/\/\S+$/i.test(u);
 
   let cfg = null, token = null, idle = null;
-  const files = { events: null, projects: null };           // { path, sha, doc } once loaded
+  const files = { events: null, projects: null, sponsors: null };           // { path, sha, doc } once loaded
   const evList = () => files.events.doc.events || (files.events.doc.events = []);
   const pjList = () => files.projects.doc.projects || (files.projects.doc.projects = []);
 
@@ -58,16 +58,17 @@
       const dir = cfg.path.replace(/[^/]*$/, "");
       await load("events", cfg.path);
       await load("projects", dir + "projects.json");
+      await load("sponsors", dir + "sponsors.json");
     } catch (err) { token = null; return say(msg, "Unlocked, but GitHub refused the request: " + err.message, "bad"); }
     say(msg, "");
     $("ad-login").hidden = true; $("ad-app").hidden = false; $("ad-lock").hidden = false;
-    renderEvents(); resetEventForm(); renderProjects(); resetProjectForm(); showTab("events"); bumpIdle();
+    renderEvents(); resetEventForm(); renderProjects(); resetProjectForm(); renderSponsors(); resetSponsorForm(); showTab("events"); bumpIdle();
   });
 
   function lock() {
-    token = null; files.events = files.projects = null;
+    token = null; files.events = files.projects = files.sponsors = null;
     $("ad-app").hidden = true; $("ad-lock").hidden = true; $("ad-login").hidden = false;
-    $("ad-list").textContent = ""; $("p-list").textContent = ""; clearTimeout(idle);
+    $("ad-list").textContent = ""; $("p-list").textContent = ""; $("s-list").textContent = ""; clearTimeout(idle);
   }
   $("ad-lock").addEventListener("click", lock);
   function bumpIdle() { clearTimeout(idle); idle = setTimeout(lock, 15 * 60 * 1000); }
@@ -75,13 +76,14 @@
 
   /* ---------- Tabs ---------- */
   function showTab(name) {
-    ["events", "projects"].forEach((n) => {
+    ["events", "projects", "sponsors"].forEach((n) => {
       $("panel-" + n).hidden = n !== name;
       $("tab-" + n).setAttribute("aria-selected", String(n === name));
     });
   }
   $("tab-events").addEventListener("click", () => showTab("events"));
   $("tab-projects").addEventListener("click", () => showTab("projects"));
+  $("tab-sponsors").addEventListener("click", () => showTab("sponsors"));
 
   /* ---------- GitHub ---------- */
   const api = (path) => `https://api.github.com/repos/${cfg.repo}/contents/${path}`;
@@ -107,21 +109,22 @@
   }
 
   /* ---------- Photos: shrink, upload, and the editable photo list ---------- */
-  async function prepare(file, maxPx) {
+  async function prepare(file, maxPx, logo) {
     let bmp;
     try { bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
     catch (_) { throw new Error(`“${file.name}” could not be read. Use a JPG or PNG.`); }
     const k = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
     const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-    const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
-    const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.82));
+    const png = !!logo && /^image\/(png|webp|gif)$/.test(file.type);          // logos keep their transparent background
+    const ctx = cv.getContext("2d"); if (!png) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height); } ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const blob = await new Promise((res) => cv.toBlob(res, png ? "image/png" : "image/jpeg", 0.82));
     if (!blob) throw new Error(`“${file.name}” could not be converted.`);
-    return await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
+    return { b64: await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result.split(",")[1]); fr.onerror = rej; fr.readAsDataURL(blob); }), ext: png ? "png" : "jpg" };
   }
   let uploadCount = 0;
-  async function uploadPhoto(file, folder, base, maxPx, message) {
-    const b64 = await prepare(file, maxPx);
-    const path = `${folder}/${slug(base)}-${Date.now().toString(36)}${++uploadCount}.jpg`;
+  async function uploadPhoto(file, folder, base, maxPx, message, logo) {
+    const { b64, ext } = await prepare(file, maxPx, logo);
+    const path = `${folder}/${slug(base)}-${Date.now().toString(36)}${++uploadCount}.${ext}`;
     const r = await fetch(api(path), {
       method: "PUT", headers: { ...headers(), "Content-Type": "application/json" },
       body: JSON.stringify({ message, content: b64, branch: cfg.branch }),
@@ -418,6 +421,125 @@
         catch (err) { files.projects.doc.projects = before; renderProjects(); say($("p-msg"), "Could not delete: " + err.message, "bad"); }
       }, "ad-del"));
       li.append(left, right); ul.appendChild(li);
+    });
+  }
+
+  /* =====================================================================
+     SPONSORS  (data/sponsors.json: { tiers: [ { name?, sponsors: [ { name, logo?, url? } ] } ] })
+     ===================================================================== */
+  const sp = { name: $("s-name"), tier: $("s-tier"), url: $("s-url") };
+  const tiers = () => files.sponsors.doc.tiers || (files.sponsors.doc.tiers = []);
+  const snapshot = () => JSON.parse(JSON.stringify(tiers()));
+  let editingSponsor = null;               // { t, s } while editing
+  let logo = { src: "", file: null, url: "" };
+
+  function renderLogo() {
+    const box = $("s-logo-prev"); box.textContent = "";
+    if (logo.url) { const img = document.createElement("img"); img.src = logo.url; img.alt = "Logo preview"; box.appendChild(img); }
+    else box.textContent = "No logo";
+    $("s-logo-remove").hidden = !logo.url;
+  }
+  $("s-logo").addEventListener("change", (e) => {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file || !/^image\//.test(file.type)) return;
+    if (logo.file) URL.revokeObjectURL(logo.url);
+    logo = { src: "", file, url: URL.createObjectURL(file) }; renderLogo();
+  });
+  $("s-logo-remove").addEventListener("click", () => { if (logo.file) URL.revokeObjectURL(logo.url); logo = { src: "", file: null, url: "" }; renderLogo(); });
+
+  function resetSponsorForm() {
+    editingSponsor = null; $("s-form").reset();
+    if (logo.file) URL.revokeObjectURL(logo.url); logo = { src: "", file: null, url: "" }; renderLogo();
+    $("s-form-title").textContent = "Add a sponsor"; $("s-save").textContent = "Publish sponsor"; $("s-cancel").hidden = true;
+  }
+  $("s-cancel").addEventListener("click", () => { resetSponsorForm(); say($("s-msg"), ""); });
+
+  function startEditSponsor(t, i) {
+    const s = tiers()[t].sponsors[i]; editingSponsor = { t, s: i };
+    sp.name.value = s.name || ""; sp.tier.value = tiers()[t].name || ""; sp.url.value = s.url || "";
+    if (logo.file) URL.revokeObjectURL(logo.url);
+    logo = { src: s.logo || "", file: null, url: s.logo || "" }; renderLogo();
+    $("s-form-title").textContent = "Edit sponsor"; $("s-save").textContent = "Save changes"; $("s-cancel").hidden = false;
+    $("s-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("s-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const msg = $("s-msg"), btn = $("s-save");
+    const name = sp.name.value.trim(), tierName = sp.tier.value.trim();
+    if (!name) return say(msg, "Please enter the sponsor’s name.", "bad");
+    if (sp.url.value.trim() && !isUrl(sp.url.value.trim())) return say(msg, "The website link must start with https://", "bad");
+
+    btn.disabled = true; say(msg, "Publishing…");
+    const before = snapshot();
+    try {
+      if (logo.file) {
+        say(msg, "Uploading logo…");
+        logo.src = await uploadPhoto(logo.file, "images/sponsors", name, 800, "Add sponsor logo: " + name, true);
+        URL.revokeObjectURL(logo.url); logo = { src: logo.src, file: null, url: logo.src };
+        say(msg, "Publishing…");
+      }
+      const list = tiers();
+      let kept = {};
+      if (editingSponsor) kept = { ...list[editingSponsor.t].sponsors[editingSponsor.s] };
+      ["name", "logo", "url"].forEach((k) => delete kept[k]);
+      const out = { name };
+      if (logo.src) out.logo = logo.src;
+      if (sp.url.value.trim()) out.url = sp.url.value.trim();
+      const merged = { ...out, ...kept };
+
+      if (editingSponsor && (list[editingSponsor.t].name || "") === tierName) {
+        list[editingSponsor.t].sponsors[editingSponsor.s] = merged;            // same tier: replace in place
+      } else {
+        if (editingSponsor) {                                                   // moved tier: take it out of the old one
+          const old = list[editingSponsor.t]; old.sponsors.splice(editingSponsor.s, 1);
+          if (!old.sponsors.length) list.splice(editingSponsor.t, 1);
+        }
+        let target = list.find((t) => (t.name || "") === tierName);
+        if (!target) { target = tierName ? { name: tierName, sponsors: [] } : { sponsors: [] }; list.push(target); }
+        target.sponsors.push(merged);
+      }
+      await save("sponsors", (editingSponsor ? "Update sponsor: " : "Add sponsor: ") + name);
+      say(msg, "Published. The site updates in about a minute.", "ok");
+      resetSponsorForm(); renderSponsors();
+    } catch (err) { files.sponsors.doc.tiers = before; renderSponsors(); say(msg, "Could not publish: " + err.message, "bad"); }
+    finally { btn.disabled = false; }
+  });
+
+  async function changeSponsors(mutate, message, okText, failText) {
+    const before = snapshot();
+    try { mutate(); await save("sponsors", message); say($("s-msg"), okText, "ok"); resetSponsorForm(); renderSponsors(); }
+    catch (err) { files.sponsors.doc.tiers = before; renderSponsors(); say($("s-msg"), failText + err.message, "bad"); }
+  }
+
+  function renderSponsors() {
+    const ul = $("s-list"); ul.textContent = "";
+    const list = tiers();
+    const dl = $("s-tier-list"); dl.textContent = "";
+    list.filter((t) => t.name).forEach((t) => { const o = document.createElement("option"); o.value = t.name; dl.appendChild(o); });
+    if (!list.some((t) => t.sponsors && t.sponsors.length)) ul.appendChild(el("li", "", "No sponsors yet. The Our Sponsors section stays hidden until you add one."));
+    list.forEach((tier, t) => {
+      const head = el("li", "ad-tier");
+      head.append(el("span", "", tier.name || "No tier heading"));
+      const hb = el("span");
+      if (t > 0) hb.append(button("↑", () => changeSponsors(() => list.splice(t - 1, 0, list.splice(t, 1)[0]), "Reorder sponsor tiers", "Order saved. The site updates in about a minute.", "Could not reorder: ")), " ");
+      if (t < list.length - 1) hb.append(button("↓", () => changeSponsors(() => list.splice(t + 1, 0, list.splice(t, 1)[0]), "Reorder sponsor tiers", "Order saved. The site updates in about a minute.", "Could not reorder: ")));
+      if (list.length > 1) head.appendChild(hb);
+      ul.appendChild(head);
+
+      (tier.sponsors || []).forEach((s, i, arr) => {
+        const li = el("li"), left = el("div");
+        left.append(el("b", "", s.name), el("small", "", [s.logo ? "Logo" : "No logo", s.url ? "Linked" : ""].filter(Boolean).join(" · ")));
+        const right = el("div");
+        const moveS = (d) => () => changeSponsors(() => arr.splice(i + d, 0, arr.splice(i, 1)[0]), "Reorder sponsors", "Order saved. The site updates in about a minute.", "Could not reorder: ");
+        if (i > 0) right.append(button("↑", moveS(-1)), " ");
+        if (i < arr.length - 1) right.append(button("↓", moveS(1)), " ");
+        right.append(button("Edit", () => startEditSponsor(t, i)), " ", button("Delete", () => {
+          if (!confirm(`Delete the sponsor "${s.name}"?`)) return;
+          changeSponsors(() => { arr.splice(i, 1); if (!arr.length) list.splice(t, 1); }, "Delete sponsor: " + s.name, "Deleted. The site updates in about a minute.", "Could not delete: ");
+        }, "ad-del"));
+        li.append(left, right); ul.appendChild(li);
+      });
     });
   }
 })();

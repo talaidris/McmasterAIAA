@@ -54,6 +54,7 @@
           aria-selected="true">Events</button>
         <button type="button" role="tab" id="tab-projects" aria-controls="panel-projects"
           aria-selected="false">Projects</button>
+        <button type="button" role="tab" id="tab-sponsors" aria-controls="panel-sponsors" aria-selected="false">Sponsors</button>
       </div>
 
       <!-- ===================== EVENTS ===================== -->
@@ -169,6 +170,41 @@
           <ul id="p-list" class="ad-list"></ul>
           <p class="ad-note">Projects appear on the site in this order. Changes go live about a minute after you
             publish.</p>
+        </section>
+      </div>
+
+      <!-- ===================== SPONSORS ===================== -->
+      <div id="panel-sponsors" role="tabpanel" aria-labelledby="tab-sponsors" hidden>
+        <section class="ad-card">
+          <h1 id="s-form-title">Add a sponsor</h1>
+          <form id="s-form" autocomplete="off" novalidate>
+            <label for="s-name">Sponsor name *</label>
+            <input id="s-name" maxlength="100">
+
+            <label for="s-tier">Tier <span class="ad-hint">(optional, e.g. Gold. Sponsors with the same tier are grouped under one heading)</span></label>
+            <input id="s-tier" list="s-tier-list" maxlength="40">
+            <datalist id="s-tier-list"></datalist>
+
+            <label for="s-url">Website <span class="ad-hint">(optional, makes the logo a link; must start with https://)</span></label>
+            <input id="s-url" type="url" maxlength="300" placeholder="https://">
+
+            <label for="s-logo">Logo <span class="ad-hint">(optional; PNG or JPG. Without one, the name is shown as text)</span></label>
+            <div id="s-logo-prev" class="ad-logo-prev"></div>
+            <input id="s-logo" type="file" accept="image/*">
+            <div class="ad-actions"><button type="button" class="ad-ghost" id="s-logo-remove" hidden>Remove logo</button></div>
+
+            <div class="ad-actions">
+              <button type="submit" class="ad-btn" id="s-save">Publish sponsor</button>
+              <button type="button" class="ad-ghost" id="s-cancel" hidden>Cancel edit</button>
+            </div>
+            <p id="s-msg" class="ad-msg" role="status"></p>
+          </form>
+        </section>
+
+        <section class="ad-card">
+          <h2>All sponsors</h2>
+          <ul id="s-list" class="ad-list"></ul>
+          <p class="ad-note">Sponsors appear on the site in this order, grouped by tier. Changes go live about a minute after you publish.</p>
         </section>
       </div>
     </div>
